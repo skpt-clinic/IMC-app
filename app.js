@@ -4126,6 +4126,7 @@ function editSoapNote(recordId) {
         if (soapRes.status === 'success' && soapRes.record) {
             const soapRecord = soapRes.record;
             populateSoapForm(soapRecord); // 3. เติมข้อมูล SOAP
+            window.visitEvidence?.load('SOAP', soapRecord.SOAPNoteID);
             loadCanvasImage('soapTherapistSignatureCanvas', soapRes.record.TherapistSignatureBase64);
             loadCanvasImage('soapPatientSignatureCanvas', soapRes.record.PatientSignatureBase64);
 
