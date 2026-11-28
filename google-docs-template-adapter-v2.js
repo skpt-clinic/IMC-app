@@ -636,29 +636,102 @@
   async function imageUrlForBridge(value) {
     if (!value) return '';
     const raw = String(value).trim();
-    if (!raw || /^data:image\//i.test(raw) || /drive\.google\.com|googleusercontent\.com/i.test(raw)) return raw;
+    if (!raw) return '';
+    if (/^data:image\//i.test(raw)) return raw;
 
-    let bucket = '';
-    let path = '';
-    if (/^https?:\/\//i.test(raw)) {
-      const match = raw.match(/\/storage\/v1\/object\/(public|authenticated|sign)\/([^/]+)\/(.+)$/i);
-      if (!match) return raw;
-      if (match[1].toLowerCase() === 'sign' && /[?&]token=/.test(raw)) return raw;
-      bucket = decodeURIComponent(match[2]);
-      path = match[3].split(/[?#]/)[0].split('/').map(part => decodeURIComponent(part)).join('/');
-    } else {
-      const slash = raw.indexOf('/');
-      if (slash < 1) return raw;
-      bucket = raw.slice(0, slash);
-      path = raw.slice(slash + 1);
+    let resolvedUrl = raw;
+
+    if (!/drive\.google\.com|googleusercontent\.com/i.test(raw)) {
+      let bucket = '';
+      let path = '';
+      if (/^https?:\/\//i.test(raw)) {
+        const match = raw.match(/\/storage\/v1\/object\/(public|authenticated|sign)\/([^/]+)\/(.+)$/i);
+        if (match) {
+          if (match[1].toLowerCase() === 'sign' && /[?&]token=/.test(raw)) {
+            resolvedUrl = raw;
+          } else {
+            bucket = decodeURIComponent(match[2]);
+            path = match[3].split(/[?#]/)[0].split('/').map(part => decodeURIComponent(part)).join('/');
+          }
+        }
+      } else {
+        const slash = raw.indexOf('/');
+        if (slash > 0) {
+          bucket = raw.slice(0, slash);
+          path = raw.slice(slash + 1);
+        }
+      }
+
+      if (IMAGE_BUCKETS.has(bucket) && path && window.supabaseClient?.storage) {
+        try {
+          const { data, error } = await window.supabaseClient.storage.from(bucket).createSignedUrl(path, 3600);
+          if (!error && data?.signedUrl) {
+            resolvedUrl = data.signedUrl;
+          } else {
+            const { data: pubData } = window.supabaseClient.storage.from(bucket).getPublicUrl(path);
+            if (pubData?.publicUrl) resolvedUrl = pubData.publicUrl;
+          }
+        } catch (_) {}
+      }
     }
 
-    if (!IMAGE_BUCKETS.has(bucket) || !path || !window.supabaseClient?.storage) return raw;
-    try {
-      const { data, error } = await window.supabaseClient.storage.from(bucket).createSignedUrl(path, 3600);
-      if (!error && data?.signedUrl) return data.signedUrl;
-    } catch (_) {}
-    return raw;
+    // Fetch HTTPS image in the browser and convert to compact data URI so GAS
+    // embeds the exact saved image reliably without UrlFetchApp/redirect/auth failures.
+    if (/^https?:\/\//i.test(resolvedUrl) && !/drive\.google\.com/i.test(resolvedUrl)) {
+      try {
+        const resp = await fetch(resolvedUrl, { mode: 'cors' });
+        if (resp.ok) {
+          const blob = await resp.blob();
+          if (blob && blob.size > 0 && (!blob.type || blob.type.startsWith('image/'))) {
+            const dataUri = await blobToCompactDataUri(blob);
+            if (dataUri) return dataUri;
+          }
+        }
+      } catch (e) {
+        console.warn('[IMCDocsAdapter] Browser image fetch fallback to URL:', resolvedUrl, e);
+      }
+    }
+
+    return resolvedUrl;
+  }
+
+  function blobToCompactDataUri(blob) {
+    return new Promise(resolve => {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const result = typeof reader.result === 'string' ? reader.result : '';
+        if (!result.startsWith('data:image/')) {
+          resolve('');
+          return;
+        }
+        if (result.length < 480000) {
+          resolve(result);
+          return;
+        }
+        const img = new Image();
+        img.onload = () => {
+          const maxDim = 1000;
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            const scale = Math.min(maxDim / width, maxDim / height);
+            width = Math.round(width * scale);
+            height = Math.round(height * scale);
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, width, height);
+          ctx.drawImage(img, 0, 0, width, height);
+          resolve(canvas.toDataURL('image/jpeg', 0.85));
+        };
+        img.onerror = () => resolve(result);
+        img.src = result;
+      };
+      reader.onerror = () => resolve('');
+      reader.readAsDataURL(blob);
+    });
   }
 
   function safeFilePart(value, fallback) {
