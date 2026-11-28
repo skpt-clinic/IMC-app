@@ -696,13 +696,15 @@
     await resolveClinicalSignatures(d);
 
     // Resolve stored references to short-lived URLs GAS can fetch.
+    // Prefer the saved image/drawing payload over legacy URL aliases. URL fields
+    // can point to the blank template chart while Base64 contains the visit drawing.
     const imagePairs = [
-      ['PatientPhoto', d.PatientPhotoURL || d.PatientPhotoUrl || d.PatientPhotoBase64 || d.PatientPhoto],
-      ['BodyChartDrawing', d.BodyChartDrawingUrl || d.BodyChartUrl || d.BodyChartDrawingBase64 || d.BodyChartDrawing],
-      ['TherapistSignature', d.TherapistSignatureUrl || d.TherapistSignature || d.TherapistSignatureBase64],
-      ['PatientSignature', d.PatientSignatureUrl || d.PatientSignature || d.PatientSignatureBase64],
-      ['ConsenterSignature', d.ConsenterSignatureUrl || d.ConsenterSignature || d.ConsenterSignatureBase64],
-      ['WitnessSignature', d.WitnessSignatureUrl || d.WitnessSignature || d.WitnessSignatureBase64]
+      ['PatientPhoto', d.PatientPhotoBase64 || d.PatientPhoto || d.PatientPhotoUrl || d.PatientPhotoURL],
+      ['BodyChartDrawing', d.BodyChartDrawingBase64 || d.BodyChartDrawing || d.BodyChartDrawingUrl || d.BodyChartUrl],
+      ['TherapistSignature', d.TherapistSignatureBase64 || d.TherapistSignature || d.TherapistSignatureUrl],
+      ['PatientSignature', d.PatientSignatureBase64 || d.PatientSignature || d.PatientSignatureUrl],
+      ['ConsenterSignature', d.ConsenterSignatureBase64 || d.ConsenterSignature || d.ConsenterSignatureUrl],
+      ['WitnessSignature', d.WitnessSignatureBase64 || d.WitnessSignature || d.WitnessSignatureUrl]
     ];
     await Promise.all(imagePairs.map(async ([key, source]) => {
       const resolved = await imageUrlForBridge(normalizeImageSource(source));
