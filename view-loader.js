@@ -18,7 +18,7 @@ const VIEWS = [
 
 const EXTRA_SCRIPTS = [
   'clinical-print-templates.js?v=20260919_1',
-  'bridge-proxy.js?v=20261101_2',
+  'bridge-proxy.js?v=20261128_3',
   'gas-bridge-capture.js?v=20260917_2',
   'google-docs-template-adapter-v2.js?v=20261128_2',
   'google-docs-template-adapter-fix.js?v=20260919_1',
