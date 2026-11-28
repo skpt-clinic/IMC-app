@@ -1771,8 +1771,8 @@
     // =================================================================
 
     async generateIMCCoverPdf(patientId) {
-      if (window.IMCDocsTemplateAdapter && typeof window.IMCDocsTemplateAdapter.generateIMCCoverPdf === 'function') return window.IMCDocsTemplateAdapter.generateIMCCoverPdf(patientId);
       if (window.IMCPrintEngine) return window.IMCPrintEngine.render('imccover', patientId);
+      if (window.IMCDocsTemplateAdapter && typeof window.IMCDocsTemplateAdapter.generateIMCCoverPdf === 'function') return window.IMCDocsTemplateAdapter.generateIMCCoverPdf(patientId);
       if (window.ClinicalPrintTemplates && typeof window.ClinicalPrintTemplates.printDocument === 'function') {
         try {
           return await window.ClinicalPrintTemplates.printDocument('imccover', patientId);
@@ -1797,8 +1797,8 @@
     },
 
     async generateConsentPdf(consentId) {
-      if (window.IMCDocsTemplateAdapter && typeof window.IMCDocsTemplateAdapter.generateConsentPdf === 'function') return window.IMCDocsTemplateAdapter.generateConsentPdf(consentId);
       if (window.IMCPrintEngine) return window.IMCPrintEngine.render('consent', consentId);
+      if (window.IMCDocsTemplateAdapter && typeof window.IMCDocsTemplateAdapter.generateConsentPdf === 'function') return window.IMCDocsTemplateAdapter.generateConsentPdf(consentId);
       if (window.ClinicalPrintTemplates && typeof window.ClinicalPrintTemplates.printDocument === 'function') {
         try {
           return await window.ClinicalPrintTemplates.printDocument('consent', consentId);
@@ -1826,8 +1826,8 @@
     },
 
     async generateBIPdf(assessmentId) {
-      if (window.IMCDocsTemplateAdapter && typeof window.IMCDocsTemplateAdapter.generateBIPdf === 'function') return window.IMCDocsTemplateAdapter.generateBIPdf(assessmentId);
       if (window.IMCPrintEngine) return window.IMCPrintEngine.render('bi', assessmentId);
+      if (window.IMCDocsTemplateAdapter && typeof window.IMCDocsTemplateAdapter.generateBIPdf === 'function') return window.IMCDocsTemplateAdapter.generateBIPdf(assessmentId);
       if (window.ClinicalPrintTemplates && typeof window.ClinicalPrintTemplates.printDocument === 'function') {
         try {
           return await window.ClinicalPrintTemplates.printDocument('bi', assessmentId);
@@ -1856,8 +1856,8 @@
     },
 
     async generateOpdPdf(recordId) {
-      if (window.IMCDocsTemplateAdapter && typeof window.IMCDocsTemplateAdapter.generateOpdPdf === 'function') return window.IMCDocsTemplateAdapter.generateOpdPdf(recordId);
       if (window.IMCPrintEngine) return window.IMCPrintEngine.render('opd', recordId);
+      if (window.IMCDocsTemplateAdapter && typeof window.IMCDocsTemplateAdapter.generateOpdPdf === 'function') return window.IMCDocsTemplateAdapter.generateOpdPdf(recordId);
       if (window.ClinicalPrintTemplates && typeof window.ClinicalPrintTemplates.printDocument === 'function') {
         try {
           return await window.ClinicalPrintTemplates.printDocument('opd', recordId);
@@ -1886,8 +1886,8 @@
     },
 
     async generateSOAPPdf(noteId) {
-      if (window.IMCDocsTemplateAdapter && typeof window.IMCDocsTemplateAdapter.generateSOAPPdf === 'function') return window.IMCDocsTemplateAdapter.generateSOAPPdf(noteId);
       if (window.IMCPrintEngine) return window.IMCPrintEngine.render('soap', noteId);
+      if (window.IMCDocsTemplateAdapter && typeof window.IMCDocsTemplateAdapter.generateSOAPPdf === 'function') return window.IMCDocsTemplateAdapter.generateSOAPPdf(noteId);
       if (window.ClinicalPrintTemplates && typeof window.ClinicalPrintTemplates.printDocument === 'function') {
         try {
           return await window.ClinicalPrintTemplates.printDocument('soap', noteId);
@@ -1985,8 +1985,8 @@
     },
 
     async generateTMSEPdf(recordId) {
-      if (window.IMCDocsTemplateAdapter && typeof window.IMCDocsTemplateAdapter.generateTMSEPdf === 'function') return window.IMCDocsTemplateAdapter.generateTMSEPdf(recordId);
       if (window.IMCPrintEngine) return window.IMCPrintEngine.render('tmse', recordId);
+      if (window.IMCDocsTemplateAdapter && typeof window.IMCDocsTemplateAdapter.generateTMSEPdf === 'function') return window.IMCDocsTemplateAdapter.generateTMSEPdf(recordId);
       if (window.ClinicalPrintTemplates && typeof window.ClinicalPrintTemplates.printDocument === 'function') {
         try {
           return await window.ClinicalPrintTemplates.printDocument('tmse', recordId);
@@ -2015,8 +2015,8 @@
     },
 
     async generateMHQPdf(recordId) {
-      if (window.IMCDocsTemplateAdapter && typeof window.IMCDocsTemplateAdapter.generateMHQPdf === 'function') return window.IMCDocsTemplateAdapter.generateMHQPdf(recordId);
       if (window.IMCPrintEngine) return window.IMCPrintEngine.render('mhq', recordId);
+      if (window.IMCDocsTemplateAdapter && typeof window.IMCDocsTemplateAdapter.generateMHQPdf === 'function') return window.IMCDocsTemplateAdapter.generateMHQPdf(recordId);
       if (window.ClinicalPrintTemplates && typeof window.ClinicalPrintTemplates.printDocument === 'function') {
         try {
           return await window.ClinicalPrintTemplates.printDocument('mhq', recordId);
@@ -2045,8 +2045,8 @@
     },
 
     async generateDysphagiaPdf(recordId) {
-      if (window.IMCDocsTemplateAdapter && typeof window.IMCDocsTemplateAdapter.generateDysphagiaPdf === 'function') return window.IMCDocsTemplateAdapter.generateDysphagiaPdf(recordId);
       if (window.IMCPrintEngine) return window.IMCPrintEngine.render('dysphagia', recordId);
+      if (window.IMCDocsTemplateAdapter && typeof window.IMCDocsTemplateAdapter.generateDysphagiaPdf === 'function') return window.IMCDocsTemplateAdapter.generateDysphagiaPdf(recordId);
       if (window.ClinicalPrintTemplates && typeof window.ClinicalPrintTemplates.printDocument === 'function') {
         try {
           return await window.ClinicalPrintTemplates.printDocument('dysphagia', recordId);
