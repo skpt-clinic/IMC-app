@@ -1,4 +1,4 @@
-const CACHE_NAME = 'skpt-imc-plus-v42';
+const CACHE_NAME = 'skpt-imc-plus-v43';
 const APP_SHELL = [
   './',
   './index.html',

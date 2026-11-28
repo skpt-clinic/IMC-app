@@ -5,9 +5,11 @@
   if (window.__imcGasBridgeProxyInstalled) return;
   window.__imcGasBridgeProxyInstalled = true;
 
-  const BRIDGE_URL = 'https://script.google.com/macros/s/AKfycbwX2sfrMQ8MHHsErc8oWMxPgxgqcMEWvItG2vuCohr0MFj4f-h572mpM2h9MKEGPrde/exec?view=bridge';
-  const READY_TIMEOUT_MS = 45000;
-  const CALL_TIMEOUT_MS = 90000;
+  const GAS_EXEC_URL = 'https://script.google.com/macros/s/AKfycbwX2sfrMQ8MHHsErc8oWMxPgxgqcMEWvItG2vuCohr0MFj4f-h572mpM2h9MKEGPrde/exec';
+  const BRIDGE_URL = `${GAS_EXEC_URL}?view=bridge`;
+  const READY_TIMEOUT_MS = 12000;
+  const CALL_TIMEOUT_MS = 60000;
+  const POST_TIMEOUT_MS = 45000;
 
   let bridgeFrame = null;
   let ready = false;
@@ -45,23 +47,16 @@
   }
 
   function postToBridgeFrames(payload) {
-    // Apps Script wraps HtmlService pages in nested cross-origin frames.
-    // Broadcast to the web app frame and its descendants; only Bridge.html
-    // handles bridge-call, while its bridge-ready/response messages target us.
     const queue = [bridgeFrame?.contentWindow];
     const visited = new Set();
     while (queue.length) {
       const target = queue.shift();
       if (!target || visited.has(target)) continue;
       visited.add(target);
-      try { target.postMessage(payload, '*'); } catch (error) {
-        console.warn('[GASBridge] Could not message a frame:', error);
-      }
+      try { target.postMessage(payload, '*'); } catch (_) {}
       try {
         for (let i = 0; i < target.frames.length; i++) queue.push(target.frames[i]);
-      } catch (_) {
-        // Cross-origin frame enumeration may be restricted by some browsers.
-      }
+      } catch (_) {}
     }
   }
 
@@ -76,6 +71,32 @@
     else p.reject(new Error(data.error?.message || 'GAS Bridge error'));
   });
 
+  async function callViaHttpPost(method, args = []) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), POST_TIMEOUT_MS);
+    try {
+      const resp = await fetch(GAS_EXEC_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ method, args }),
+        redirect: 'follow',
+        signal: controller.signal
+      });
+      if (!resp.ok) throw new Error(`GAS HTTP ${resp.status}`);
+      const text = await resp.text();
+      if (!text || text.trim().startsWith('<')) {
+        throw new Error('GAS doPost returned HTML instead of JSON');
+      }
+      const parsed = JSON.parse(text);
+      if (parsed && parsed.ok === false) {
+        throw new Error(parsed.error?.message || parsed.message || 'GAS error');
+      }
+      return parsed && parsed.result !== undefined ? parsed.result : parsed;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   function waitForReady(timeoutMs) {
     if (ready && bridgeFrame?.contentWindow) return Promise.resolve();
     ensureFrame(false);
@@ -87,29 +108,16 @@
           resolve();
           return;
         }
-        if (bridgeFrame?.contentWindow) {
-          postToBridgeFrames({ type: 'bridge-ping' });
-        }
         if (Date.now() - started > timeoutMs) {
           clearInterval(wait);
           reject(new Error('GAS Bridge timeout'));
         }
-      }, 400);
+      }, 200);
     });
   }
 
-  async function invokeBridge(method, args = [], attempt = 0) {
-    try {
-      await waitForReady(READY_TIMEOUT_MS);
-    } catch (err) {
-      if (attempt < 1) {
-        console.warn('[GASBridge] Ready timeout, resetting iframe and retrying once...');
-        ensureFrame(true);
-        return invokeBridge(method, args, attempt + 1);
-      }
-      destroyFrame();
-      throw err;
-    }
+  async function callViaIframeBridge(method, args = []) {
+    await waitForReady(READY_TIMEOUT_MS);
 
     return new Promise((resolve, reject) => {
       if (!bridgeFrame?.contentWindow) {
@@ -129,7 +137,14 @@
     });
   }
 
-  window.gasBridgeCall = (method, args = []) => invokeBridge(method, args, 0);
+  window.gasBridgeCall = async (method, args = []) => {
+    try {
+      return await callViaHttpPost(method, args);
+    } catch (postErr) {
+      console.warn('[GASBridge] Direct POST unavailable, trying iframe bridge:', postErr?.message || postErr);
+      return await callViaIframeBridge(method, args);
+    }
+  };
   window.resetGasBridge = () => ensureFrame(true);
 
   prewarm();
