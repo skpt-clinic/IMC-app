@@ -46,6 +46,25 @@
       .replace(/'/g, '&#039;');
   }
 
+  function normalizePlanValue(value) {
+    if (value === null || value === undefined) return '';
+    if (Array.isArray(value)) return value.map(normalizePlanValue).filter(Boolean).join(', ');
+    if (typeof value === 'object') return Object.values(value).map(normalizePlanValue).filter(Boolean).join(', ');
+    const text = String(value).trim();
+    if (!text || text === '[]' || text === '{}') return '';
+    try { const parsed = JSON.parse(text); if (parsed && typeof parsed === 'object') return normalizePlanValue(parsed); } catch (_) {}
+    return text;
+  }
+
+  function planFromRecord(record) {
+    if (!record) return '';
+    for (const key of ['Plan', 'PlanOfTreatment', 'PlanOfTherapy', 'InitialPlan', 'PlanAtAdmission']) {
+      const value = normalizePlanValue(record[key]);
+      if (value) return value;
+    }
+    return '';
+  }
+
   async function loadLatestPlans() {
     if (planLoadPromise) return planLoadPromise;
     planLoadPromise = (async () => {
@@ -53,7 +72,7 @@
       if (!client) return;
       const { data, error } = await client
         .from('SOAPNotes')
-        .select('PatientID, VisitDate, VisitCount, Plan')
+        .select('*')
         .order('VisitDate', { ascending: false });
       if (error) {
         console.warn('Unable to load latest SOAP Plans:', error);
@@ -63,7 +82,8 @@
       (data || []).forEach(row => {
         const pid = String(row.PatientID || '').trim();
         if (!pid || latest[pid]) return;
-        latest[pid] = row;
+        const plan = planFromRecord(row);
+        if (plan) latest[pid] = { ...row, Plan: plan };
       });
       const { data: opdRows, error: opdError } = await client
         .from('OPDRecords')
@@ -74,20 +94,20 @@
       (opdRows || []).forEach(row => {
         const pid = String(row.PatientID || '').trim();
         if (!pid || latestOpd[pid]) return;
-        latestOpd[pid] = row;
+        const plan = planFromRecord(row);
+        if (plan) latestOpd[pid] = { ...row, Plan: plan };
       });
-      planMap = Object.fromEntries(Object.keys(latest).map(pid => [pid, { ...latest[pid], Plan: latest[pid].Plan ?? '' }]));
+      planMap = Object.fromEntries(Object.keys(latest).map(pid => [pid, latest[pid]]));
       Object.keys(latestOpd).forEach(pid => {
         if (planMap[pid]) return;
-        const row = latestOpd[pid];
-        planMap[pid] = { ...row, Plan: row.Plan || row.PlanOfTreatment || row.PlanOfTherapy || '' };
+        planMap[pid] = latestOpd[pid];
       });
 
       if (Array.isArray(allPatients)) {
         allPatients.forEach(patient => {
           const pid = String(patient.PatientID || '').trim();
-          patient.LatestPlan = planMap[pid]?.Plan ?? '';
-          patient.LatestPlanVisitDate = latest[pid]?.VisitDate ?? null;
+          patient.LatestPlan = planMap[pid]?.Plan || planFromRecord(patient);
+          patient.LatestPlanVisitDate = latest[pid]?.VisitDate ?? latestOpd[pid]?.VisitDate ?? null;
         });
       }
     })().catch(error => console.warn('Latest Plan load exception:', error));
