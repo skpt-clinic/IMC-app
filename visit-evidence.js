@@ -9,6 +9,8 @@
   const MAX_DIMENSION = 1600;
   const JPEG_QUALITY = 0.72;
   const state = { OPD: [], SOAP: [] };
+  const existingState = { OPD: [], SOAP: [] };
+  const existingKeys = { OPD: '', SOAP: '' };
   const boundForms = { OPD: null, SOAP: null };
 
   function getForm(type) { return document.getElementById(type === 'OPD' ? 'opd-form' : 'soap-note-form'); }
@@ -42,6 +44,8 @@
     if (boundForms[type] !== form) {
       boundForms[type] = form;
       state[type] = [];
+      existingState[type] = [];
+      existingKeys[type] = '';
     }
     if (form.querySelector('.visit-evidence-section')) return;
     const section = document.createElement('fieldset');
@@ -99,8 +103,15 @@
 
   function render(type) {
     const form = getForm(type); const section = form?.querySelector('.visit-evidence-section'); if (!section) return;
-    section.querySelector('.evidence-count').textContent = state[type].length ? `แนบแล้ว ${state[type].length}/${MAX_PHOTOS_PER_VISIT} ภาพ` : 'ยังไม่มีภาพ';
+    const total = state[type].length + existingState[type].length;
+    section.querySelector('.evidence-count').textContent = total ? `แนบแล้ว ${total} ภาพ (${state[type].length} ภาพใหม่)` : 'ยังไม่มีภาพ';
     const preview = section.querySelector('.visit-evidence-preview'); preview.innerHTML = '';
+    existingState[type].forEach((item, index) => {
+      const card = document.createElement('div'); card.className = 'relative rounded-lg overflow-hidden border border-slate-200 bg-white';
+      const img = document.createElement('img'); img.src = item.url; img.className = 'w-full h-32 object-cover'; img.alt = `ภาพหลักฐานเดิม ${index + 1}`;
+      const caption = document.createElement('div'); caption.className = 'small px-2 py-1 text-slate-600'; caption.textContent = item.fileName || `ภาพเดิม ${index + 1}`;
+      card.append(img, caption); preview.appendChild(card);
+    });
     state[type].forEach((item, index) => {
       const url = URL.createObjectURL(item.blob);
       const card = document.createElement('div'); card.className = 'relative rounded-lg overflow-hidden border border-slate-200 bg-white';
@@ -175,6 +186,20 @@
     window.visitEvidence = {
       getState: type => state[type] || [],
       list: async (type, recordId) => { const { data, error } = await window.supabaseClient.from('VisitEvidence').select('*').eq('VisitType', type).eq('VisitRecordID', recordId).order('CapturedAt', { ascending: true }); if (error) throw error; return data || []; },
+      load: async (type, recordId) => {
+        const form = getForm(type);
+        if (!form || !recordId) return;
+        form.dataset.evidenceRecordId = recordId;
+        if (existingKeys[type] === recordId) return;
+        existingKeys[type] = recordId;
+        existingState[type] = [];
+        render(type);
+        try {
+          const rows = await window.visitEvidence.list(type, recordId);
+          existingState[type] = await Promise.all(rows.map(async row => ({ ...row, url: await window.visitEvidence.signedUrl(row.StoragePath) })));
+          if (getId(type, form) === recordId) render(type);
+        } catch (error) { console.warn('[VisitEvidence] โหลดภาพเดิมไม่สำเร็จ:', error); }
+      },
       signedUrl: async path => { const { data, error } = await window.supabaseClient.storage.from(BUCKET).createSignedUrl(path, 300); if (error) throw error; return data?.signedUrl || ''; }
     };
   }
