@@ -620,6 +620,19 @@
 
   const IMAGE_BUCKETS = new Set(['patient-photos', 'body-charts', 'signatures', 'visit-evidence']);
 
+  function normalizeImageSource(value) {
+    if (!value) return '';
+    const raw = String(value).trim();
+    if (!raw || /^data:image\//i.test(raw) || /^https?:\/\//i.test(raw)) return raw;
+
+    const compact = raw.replace(/\s+/g, '');
+    if (compact.length > 100 && /^[A-Za-z0-9+/]+={0,2}$/.test(compact)) {
+      const mime = compact.startsWith('iVBOR') ? 'image/png' : (compact.startsWith('/9j/') ? 'image/jpeg' : 'image/png');
+      return 'data:' + mime + ';base64,' + compact;
+    }
+    return raw;
+  }
+
   async function imageUrlForBridge(value) {
     if (!value) return '';
     const raw = String(value).trim();
@@ -692,10 +705,13 @@
       ['WitnessSignature', d.WitnessSignatureUrl || d.WitnessSignature || d.WitnessSignatureBase64]
     ];
     await Promise.all(imagePairs.map(async ([key, source]) => {
-      const resolved = await imageUrlForBridge(source);
-      d[key] = resolved;
+      const resolved = await imageUrlForBridge(normalizeImageSource(source));
+      // The GAS image inserter reads the Url/URL alias. Keep one source value
+      // only, so legacy raw Base64 columns do not multiply the bridge payload.
+      d[key] = '';
       d[key + 'Url'] = resolved;
-      d[key + 'URL'] = resolved;
+      delete d[key + 'URL'];
+      delete d[key + 'Base64'];
     }));
 
     // Fill both template aliases from a matching therapist account when record-level fields are blank.
