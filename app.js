@@ -178,7 +178,7 @@ function setupInitialUI(data) {
 // =================================================================
 // GAS COMPATIBILITY HELPERS — restored from original JavaScript.html
 // =================================================================
-function toBangkokDateStr(dateInput) { if (!dateInput) return ''; const d = new Date(dateInput); if (isNaN(d.getTime())) return ''; return d.toLocaleDateString('sv-SE', { timeZone: 'Asia/Bangkok' }); }
+function toBangkokDateStr(dateInput) { if (!dateInput) return ''; const raw = String(dateInput); const dateOnly = raw.match(/^(\d{4}-\d{2}-\d{2})$/); if (dateOnly) return dateOnly[1]; const d = new Date(dateInput); if (isNaN(d.getTime())) return ''; return d.toLocaleDateString('sv-SE', { timeZone: 'Asia/Bangkok' }); }
 function normalizeTherapistName(name) {
     return String(name || '')
         .replace(/^กภ\.\s*/i, '')
@@ -815,7 +815,7 @@ function clearFxHipStatus() {
 function showLoading(message = 'กำลังประมวลผล...') { Swal.fire({ title: message, allowOutsideClick: false, didOpen: () => Swal.showLoading() }); }
 function showSuccessToast(message) { Swal.fire({ icon: 'success', title: message, toast: true, position: 'top-end', showConfirmButton: false, timer: 3000, timerProgressBar: true }); }
 function showError(error) { Swal.fire({ icon: 'error', title: 'เกิดข้อผิดพลาด', text: error.message || (typeof error === 'string' ? error : 'มีบางอย่างผิดพลาด') }); }
-function formatThaiDate(iso) { if (!iso) return '-'; try { return new Date(iso).toLocaleDateString('th-TH', { year: 'numeric', month: '2-digit', day: '2-digit' }); } catch (e) { return 'Invalid Date'; } }
+function formatThaiDate(iso) { if (!iso) return '-'; try { const key = toBangkokDateStr(iso); const [y, m, d] = key.split('-').map(Number); const date = new Date(y, m - 1, d); return Number.isNaN(date.getTime()) ? 'Invalid Date' : date.toLocaleDateString('th-TH', { year: 'numeric', month: '2-digit', day: '2-digit' }); } catch (e) { return 'Invalid Date'; } }
 function calculateAge(dateString) { if (!dateString) return ''; const birthDate = new Date(dateString); let age = new Date().getFullYear() - birthDate.getFullYear(); const m = new Date().getMonth() - birthDate.getMonth(); if (m < 0 || (m === 0 && new Date().getDate() < birthDate.getDate())) age--; return age >= 0 ? age : ''; }
 function getZoneColor(zoneName) { if (!zoneName) return '#FFFFFF'; const colors = ['#f0fdfa', '#f0fdf4', '#fefce8', '#fdf2f8', '#f5f3ff', '#faf5ff']; let hash = 0; for (let i = 0; i < zoneName.length; i++) { hash = zoneName.charCodeAt(i) + ((hash << 5) - hash); } return colors[Math.abs(hash % colors.length)]; }
 function populateSelect(id, opts, addDefault = false, defaultText = 'เลือก...') { const select = document.getElementById(id); select.innerHTML = ''; if (addDefault) select.add(new Option(defaultText, '')); opts.forEach(opt => select.add(new Option(opt, opt))); }
@@ -1334,8 +1334,7 @@ function displayPatients(list) {
             let dueDateHtml;
             if (p.DueDate) {
                 // p.DueDate มักจะมาเป็น ISO String หรือ Date Object
-                const d = new Date(p.DueDate);
-                const dateStr = d.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' });
+                const dateStr = formatThaiDate(p.DueDate);
                 // ใช้สีเหลืองเข้ม (Amber 600) เพื่อความเด่นชัด
                 dueDateHtml = `<span class="text-amber-700 font-bold bg-amber-50 px-2 py-1 rounded border border-amber-200 shadow-sm">${dateStr}</span>`;
             } else {
@@ -2218,7 +2217,7 @@ function editPatient(id) {
                 if (el.type === 'date') {
                     // ถ้ามีข้อมูลวันที่ ให้แปลงเป็นรูปแบบ YYYY-MM-DD ก่อน
                     if (patient[key]) {
-                        el.value = new Date(patient[key]).toISOString().split('T')[0];
+                        el.value = toBangkokDateStr(patient[key]);
                     } else {
                         el.value = '';
                     }
@@ -3041,6 +3040,7 @@ function editOpdRecord(recordId) {
             if (response.status === 'success' && response.record) {
                 // 3. เติมข้อมูลที่เคยบันทึกไว้ลงในฟอร์ม
                 populateOpdForm(response.record);
+                window.visitEvidence?.load('OPD', response.record.RecordID);
                 initializeOpdCanvases(response.record); // โหลดรูปภาพและลายเซ็นที่เคยบันทึก
                 checkAndLoadTmse(response.record.PatientID, response.record.VisitCount);
                 Swal.close();
@@ -3564,11 +3564,7 @@ function populateOpdForm(record) {
         if (el) {
             if (el.type === 'date' && record[key]) {
                 // --- START: แก้ไขเรื่อง Timezone ---
-                const date = new Date(record[key]);
-                const year = date.getFullYear();
-                const month = String(date.getMonth() + 1).padStart(2, '0');
-                const day = String(date.getDate()).padStart(2, '0');
-                el.value = `${year}-${month}-${day}`;
+                el.value = toBangkokDateStr(record[key]);
                 // --- END: สิ้นสุดการแก้ไข ---
             } else if (el.type === 'checkbox') {
                 el.checked = record[key] === true || record[key] === 'true' || record[key] === 'TRUE' || record[key] === 1 || record[key] === '1' || record[key] === 'on';
@@ -3889,6 +3885,7 @@ function editSoapNote(recordId) {
         if (soapRes.status === 'success' && soapRes.record) {
             const soapRecord = soapRes.record;
             populateSoapForm(soapRecord); // 3. เติมข้อมูล SOAP
+            window.visitEvidence?.load('SOAP', soapRecord.SOAPNoteID);
             loadCanvasImage('soapTherapistSignatureCanvas', soapRes.record.TherapistSignatureBase64);
             loadCanvasImage('soapPatientSignatureCanvas', soapRes.record.PatientSignatureBase64);
 
@@ -4279,11 +4276,7 @@ function populateSoapForm(record) {
         if (el) {
              if (el.type === 'date' && record[key]) {
                 // --- START: แก้ไขเรื่อง Timezone ---
-                const date = new Date(record[key]);
-                const year = date.getFullYear();
-                const month = String(date.getMonth() + 1).padStart(2, '0');
-                const day = String(date.getDate()).padStart(2, '0');
-                el.value = `${year}-${month}-${day}`;
+                el.value = toBangkokDateStr(record[key]);
                 // --- END: สิ้นสุดการแก้ไข ---
              } else if (el.type === 'checkbox') {
                 el.checked = record[key] === true || record[key] === 'true' || record[key] === 'TRUE' || record[key] === 1 || record[key] === '1' || record[key] === 'on';
@@ -4608,7 +4601,7 @@ function openScheduleModal(patientId) {
     document.getElementById('schedulePatientName').textContent = currentPatient.PatientName;
     
     const dueDateEl = document.getElementById('scheduleDueDate');
-    if(dueDateEl) dueDateEl.textContent = formatThaiDate(currentPatient.DueDate || new Date());
+    if(dueDateEl) dueDateEl.textContent = currentPatient.DueDate ? formatThaiDate(currentPatient.DueDate) : '-';
 
     google.script.run.withSuccessHandler(response => {
         if (response.status === 'success') {
