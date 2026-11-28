@@ -1632,6 +1632,64 @@ function displayPatientMedicalInfo() {
         }
         return `<div class="rounded-lg border border-slate-200 bg-white p-3"><p class="text-[10px] font-semibold uppercase tracking-[0.1em] text-gray-400">${title}</p><p class="mt-0.5 text-sm leading-snug text-gray-800">${safeValue(name)}</p>${sigSrc ? `<img src="${sigSrc}" class="mt-2 max-h-20 rounded border border-slate-200 bg-white p-1" onerror="this.style.display='none'">` : ''}</div>`;
     };
+    const escapeEvidenceAttr = value => String(value ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const evidenceHistorySlot = (visitType, recordId) => `<section class="visit-evidence-history-slot rounded-lg border border-amber-200 bg-amber-50/50 p-3" data-visit-type="${visitType}" data-record-id="${escapeEvidenceAttr(recordId)}"><p class="text-xs text-slate-500">กำลังโหลดภาพหลักฐาน...</p></section>`;
+    const renderHistoryEvidence = async root => {
+        const slots = Array.from(root.querySelectorAll('.visit-evidence-history-slot'));
+        await Promise.all(slots.map(async slot => {
+            const visitType = slot.dataset.visitType;
+            const recordId = slot.dataset.recordId;
+            try {
+                if (!window.visitEvidence?.list || !window.visitEvidence?.signedUrl) {
+                    slot.remove();
+                    return;
+                }
+                const rows = await window.visitEvidence.list(visitType, recordId);
+                if (!rows.length) {
+                    slot.remove();
+                    return;
+                }
+                const images = await Promise.all(rows.map(async row => {
+                    try {
+                        const url = await window.visitEvidence.signedUrl(row.StoragePath);
+                        return url ? { row, url } : null;
+                    } catch (_) { return null; }
+                }));
+                const visibleImages = images.filter(Boolean);
+                if (!visibleImages.length) {
+                    slot.innerHTML = '<p class="text-xs text-amber-800">ไม่สามารถโหลดภาพหลักฐานได้</p>';
+                    return;
+                }
+                const heading = document.createElement('p');
+                heading.className = 'mb-2 text-xs font-semibold text-amber-800';
+                heading.textContent = `ภาพหลักฐานการเยี่ยม (${visibleImages.length})`;
+                const grid = document.createElement('div');
+                grid.className = 'grid grid-cols-2 gap-2 md:grid-cols-3';
+                visibleImages.forEach(({ row, url }, index) => {
+                    const card = document.createElement('a');
+                    card.href = url;
+                    card.target = '_blank';
+                    card.rel = 'noopener noreferrer';
+                    card.className = 'block overflow-hidden rounded-lg border border-amber-200 bg-white';
+                    const image = document.createElement('img');
+                    image.src = url;
+                    image.alt = `ภาพหลักฐานการเยี่ยม ${index + 1}`;
+                    image.loading = 'lazy';
+                    image.className = 'h-36 w-full object-cover';
+                    const caption = document.createElement('p');
+                    caption.className = 'truncate px-2 py-1 text-[11px] text-slate-600';
+                    caption.textContent = row.FileName || `ภาพที่ ${index + 1}`;
+                    card.append(image, caption);
+                    grid.appendChild(card);
+                });
+                slot.replaceChildren(heading, grid);
+            } catch (error) {
+                console.warn('[VisitEvidence] โหลดภาพในประวัติไม่สำเร็จ:', error);
+                slot.innerHTML = '<p class="text-xs text-amber-800">โหลดภาพหลักฐานไม่สำเร็จ</p>';
+            }
+        }));
+    };
+
     const treatmentLabelMap = { QualityMove: 'Quality move train', BedMobility: 'Bed mobility train', Balance: 'Balance train', Gait: 'Gait training', Other: 'Other' };
     const renderTreatmentCards = (jsonString) => {
         const data = parseJsonSafe(jsonString, {});
@@ -1700,13 +1758,13 @@ function displayPatientMedicalInfo() {
             return s;
         })();
         const bodyHtml = `<div class="space-y-3"><div class="grid grid-cols-1 gap-2 md:grid-cols-2">${createSubSection('Visit Info & Vital signs', `เวลา ${formatTimeDisplay(record.StartTime)} - ${formatTimeDisplay(record.EndTime)}\nBarthel Index: ${safeValue(record.BarthelIndex)}\nBT: ${safeValue(record.BT)} | Pulse: ${safeValue(record.Pulse)} | RR: ${safeValue(record.RR)}\nBP: ${safeValue(record.BP)} | SpO2: ${safeValue(record.SpO2)}`, true)}${createSubSection('Diagnosis', renderPills(record.Diagnosis, 'amber'))}${createSubSection('Chief complaint (CC)', safeValue(record.ChiefComplaint))}${createSubSection('Present Illness (PH/PI)', safeValue(record.PHPI))}${createSubSection('Medical Treatment', safeValue(record.MedicalTreatment))}${createSubSection('U/D', renderPills(record.UD, 'slate'))}${createSubSection('Fx.Around HIP status', `${safeValue(record.FxHIP_Status)}${record.FxHIP_PWB_Percent ? ` (${record.FxHIP_PWB_Percent}%)` : ''}`)}</div><div>${physicalExamHtml}</div>${bodyChartSrc ? `<div class="rounded-lg border border-slate-200 bg-white p-3"><p class="text-[10px] font-semibold uppercase tracking-[0.1em] text-gray-400">Body Chart</p><img src="${bodyChartSrc}" class="mt-2 max-h-64 rounded border border-slate-200 bg-white p-1" onerror="this.src='Body%20Chart.jpg'"></div>` : ''}<div class="grid grid-cols-1 gap-2 md:grid-cols-2">${createSubSection('Problem List', renderPills(record.ProblemList, 'rose'))}${createSubSection('Goals of Treatment', renderPills(record.GoalsOfTreatment, 'emerald'))}${createSubSection('Plan of Treatment', renderPills(record.PlanOfTreatment, 'sky'))}${createSubSection('Treatment', renderTreatmentCards(record.Treatment_Details), true)}</div><div class="grid grid-cols-1 gap-2 md:grid-cols-2">${createSignatureCard('ลายมือชื่อผู้ตรวจรักษา', record.TherapistName, record.TherapistSignatureBase64 || record.TherapistSignatureUrl)}${createSignatureCard('ลายมือชื่อผู้รับบริการ / ญาติ', record.PatientNameFull, record.PatientSignatureBase64 || record.PatientSignatureUrl)}</div></div>`;
-        return createCollapsibleCard('OPD Card', 'border-amber-200', `${safeThaiDate(record.VisitDate)} | ครั้งที่ ${safeValue(record.VisitCount)}`, bodyHtml, createActions('Opd', record.RecordID));
+        return createCollapsibleCard('OPD Card', 'border-amber-200', `${safeThaiDate(record.VisitDate)} | ครั้งที่ ${safeValue(record.VisitCount)}`, `${bodyHtml}${evidenceHistorySlot('OPD', record.RecordID)}`, createActions('Opd', record.RecordID));
     }).join('');
     const renderSoapCards = (records) => (records || []).map(record => {
         const objective = parseJsonSafe(record.ObjectiveJSON, {});
         const objectiveHtml = `<div class="grid grid-cols-1 gap-2 md:grid-cols-2">${createSubSection('Quality of movement', objective.QualityMovement_Check ? renderObjectGrid(objective.QualityMovement || {}) : '-')}${createSubSection('Other', objective.Other_Check || objective.Other_Details ? safeValue(objective.Other_Details) : '-')}</div>`;
         const bodyHtml = `<div class="space-y-3"><div class="grid grid-cols-1 gap-2 md:grid-cols-2">${createSubSection('Visit Info & Vital signs', `เวลา ${formatTimeDisplay(record.StartTime)} - ${formatTimeDisplay(record.EndTime)}\nBT: ${safeValue(record.BT)} | Pulse: ${safeValue(record.Pulse)} | RR: ${safeValue(record.RR)}\nBP: ${safeValue(record.BP)} | SpO2: ${safeValue(record.SpO2)}`, true)}${createSubSection('Diagnosis', renderPills(parseJsonSafe(record.DiagnosisJSON, []), 'sky'))}${createSubSection('Subjective', safeValue(record.Subjective))}${createSubSection('Analysis / Assessment', safeValue(record.Analysis))}</div><div>${objectiveHtml}</div><div class="grid grid-cols-1 gap-2 md:grid-cols-2">${createSubSection('Treatment', renderTreatmentCards(record.TreatmentJSON), true)}${createSubSection('Plan of treatment', renderPills(record.Plan, 'emerald'))}</div><div class="grid grid-cols-1 gap-2 md:grid-cols-2">${createSignatureCard('ลายมือชื่อผู้ตรวจรักษา', record.TherapistName, record.TherapistSignatureBase64 || record.TherapistSignatureUrl)}${createSignatureCard('ลายมือชื่อผู้รับบริการ / ญาติ', record.PatientNameFull, record.PatientSignatureBase64 || record.PatientSignatureUrl)}</div></div>`;
-        return createCollapsibleCard('SOAP Note', 'border-sky-200', `${safeThaiDate(record.VisitDate)} | ครั้งที่ ${safeValue(record.VisitCount)} | คะแนน BI ${safeValue(record.BI_TotalScore)}`, bodyHtml, createActions('SOAP', record.SOAPNoteID));
+        return createCollapsibleCard('SOAP Note', 'border-sky-200', `${safeThaiDate(record.VisitDate)} | ครั้งที่ ${safeValue(record.VisitCount)} | คะแนน BI ${safeValue(record.BI_TotalScore)}`, `${bodyHtml}${evidenceHistorySlot('SOAP', record.SOAPNoteID)}`, createActions('SOAP', record.SOAPNoteID));
     }).join('');
     const renderTmseCards = (records) => (records || []).map(record => {
         const bodyHtml = `<div class="grid grid-cols-1 gap-2 md:grid-cols-2">${createSubSection('คะแนนรวม (Total Score)', `${safeValue(record.total_score)} / 30`)}${createSubSection('ผลการประเมิน', safeValue(record.result_status))}</div>`;
@@ -1740,6 +1798,7 @@ function displayPatientMedicalInfo() {
             </div>
             ${selectedVisitHtml ? `<div class="space-y-3">${selectedVisitHtml}</div>` : '<div class="rounded-xl border border-dashed border-slate-300 bg-white px-4 py-8 text-center text-sm text-gray-500">ยังไม่พบรายละเอียดการเข้ารับบริการในวันที่เลือก</div>'}
         </div>`;
+    renderHistoryEvidence(container);
     Swal.close();
 }
 /**
