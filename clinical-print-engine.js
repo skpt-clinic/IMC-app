@@ -34,8 +34,10 @@
   const clean = v => v == null ? '' : String(v).trim();
   function thaiDate(v) {
     if (!v) return '';
-    const d = new Date(v); if (Number.isNaN(d.getTime())) return clean(v);
-    return [String(d.getDate()).padStart(2,'0'),String(d.getMonth()+1).padStart(2,'0'),String(d.getFullYear()+543)].join('/');
+    const raw=String(v);const match=raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    const key=match?match[0]:new Date(v).toLocaleDateString('sv-SE',{timeZone:'Asia/Bangkok'});
+    const parts=key.split('-').map(Number);if(parts.length!==3||parts.some(n=>!Number.isFinite(n)))return clean(v);
+    return [String(parts[2]).padStart(2,'0'),String(parts[1]).padStart(2,'0'),String(parts[0]+543)].join('/');
   }
   function thaiDateTime(v) {
     if (!v) return '';
@@ -66,6 +68,27 @@
   async function bytes(url){const r=await fetch(url);if(!r.ok)throw new Error('โหลดไฟล์ไม่สำเร็จ: '+url);return new Uint8Array(await r.arrayBuffer())}
   async function makeDoc(type){const PDFLib=await libs();const master=await PDFLib.PDFDocument.load(await bytes(TEMPLATE_URL));const sourcePages=PAGE_SETS[type];if(!sourcePages)throw new Error('ไม่รู้จักเอกสาร: '+type);const pdf=await PDFLib.PDFDocument.create();const pages=await pdf.copyPages(master,sourcePages);pages.forEach(p=>pdf.addPage(p));pdf.__sourcePages=sourcePages;pdf.registerFontkit(window.fontkit);const font=await pdf.embedFont(await bytes(THAI_FONT_URL),{subset:true});return {pdf,font,PDFLib}}
   function getPage(pdf,sourcePage){const i=pdf.__sourcePages.indexOf(sourcePage);if(i<0)throw new Error('ไม่พบหน้าเอกสารต้นฉบับ: '+sourcePage);return pdf.getPage(i)}
+  async function appendVisitEvidence(pdf,PDFLib,font,type,record){
+    if(!['opd','soap'].includes(type))return;
+    const visitType=type.toUpperCase();
+    const id=type==='opd'?record?.RecordID:record?.SOAPNoteID;
+    if(!id)return;
+    const {data:rows,error}=await window.supabaseClient.from('VisitEvidence').select('StoragePath,FileName,CapturedAt').eq('VisitType',visitType).eq('VisitRecordID',id).order('CapturedAt',{ascending:true});
+    if(error)throw error;
+    for(const row of rows||[]){
+      const {data:urlData,error:urlError}=await window.supabaseClient.storage.from('visit-evidence').createSignedUrl(row.StoragePath,300);
+      if(urlError)throw urlError;
+      const imageBytes=await bytes(urlData.signedUrl);
+      const image=await pdf.embedJpg(imageBytes);
+      const page=pdf.addPage([A4.w,A4.h]);
+      txt(page,font,'ภาพถ่ายหลักฐานการเยี่ยม',40,36,16,500);
+      txt(page,font,`ชื่อไฟล์: ${row.FileName||'ภาพหลักฐาน'}`,40,62,10,500);
+      txt(page,font,`วันเวลาที่บันทึก: ${row.CapturedAt?thaiDateTime(row.CapturedAt):'-'}`,40,80,9,500);
+      const maxW=A4.w-80,maxH=A4.h-150,scale=Math.min(maxW/image.width,maxH/image.height);
+      const w=image.width*scale,h=image.height*scale;
+      page.drawImage(image,{x:(A4.w-w)/2,y:(A4.h-h)/2-20,width:w,height:h});
+    }
+  }
   function clear(page,x,y,w,h){page.drawRectangle({x,y:A4.h-y-h,width:w,height:h,color:window.PDFLib.rgb(1,1,1),borderWidth:0})}
   function Y(y){return A4.h-y}
   function txt(page,font,s,x,y,size=8,maxWidth){s=clean(s);if(!s)return;page.drawText(s,{x,y:Y(y)-size*0.82,size,font,maxWidth,lineHeight:size*1.15});}
@@ -176,6 +199,7 @@
     else if(type==='dysphagia')dys(pdf,font,d,p);
     else if(type==='mhq')mhq(pdf,font,d,p);
     else if(type==='tmse')tmse(pdf,font,d,p);
+    await appendVisitEvidence(pdf,window.PDFLib,font,type,r);
     const name={imccover:'IMC-Cover',consent:'Consent',bi:'BI-Assessment',opd:'OPD-Card',soap:'SOAP-Note',dysphagia:'Dysphagia',mhq:'MHQ',tmse:'TMSE'}[type]||type;
     return await save(pdf,name+'-'+(val(p,'PatientID','ClinicNumber','HN')||id));
   }

@@ -387,7 +387,15 @@
 
         const dropdowns = dropRes.data || [];
         const baseTherapists = dropdowns.map(r => r.Therapists).filter(Boolean);
-        let therapistList = [...baseTherapists];
+        const therapistKey = value => String(value || '').replace(/^กภ\.\s*/i, '').replace(/\s+/g, ' ').trim().toLocaleLowerCase('th');
+        const therapistList = [];
+        const therapistKeys = new Set();
+        const addTherapist = value => {
+          const name = String(value || '').trim();
+          const key = therapistKey(name);
+          if (name && key && !therapistKeys.has(key)) { therapistKeys.add(key); therapistList.push(name); }
+        };
+        baseTherapists.forEach(addTherapist);
         try {
           const { data: uList } = await client.from('Users').select('"FullName", "License"');
           if (uList && Array.isArray(uList)) {
@@ -395,9 +403,7 @@
               if (u.FullName) {
                 const cleanName = u.FullName.trim();
                 const prefixed = cleanName.startsWith('กภ.') ? cleanName : `กภ.${cleanName}`;
-                if (!therapistList.includes(prefixed) && !therapistList.includes(cleanName)) {
-                  therapistList.push(prefixed);
-                }
+                addTherapist(prefixed);
               }
             });
           }

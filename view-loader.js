@@ -22,11 +22,11 @@ const EXTRA_SCRIPTS = [
   'gas-bridge-capture.js?v=20260917_2',
   'google-docs-template-adapter-v2.js?v=20261101_3',
   'google-docs-template-adapter-fix.js?v=20260919_1',
-  'patient-list-fix.js?v=20260917_2',
+  'patient-list-fix.js?v=20261128_1',
   'dashboard-status-fix.js?v=20260917_1',
   'address-dropdown-fix.js?v=20260917_1',
   'schedule-fix.js?v=20260918_2',
-  'schedule-display-fix.js?v=20260918_1',
+  'schedule-display-fix.js?v=20261128_1',
   'patient-schedule-refresh-fix.js?v=20260918_1'
 ];
 

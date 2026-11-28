@@ -57,7 +57,6 @@
         .order('VisitDate', { ascending: false });
       if (error) {
         console.warn('Unable to load latest SOAP Plans:', error);
-        return;
       }
 
       const latest = {};
@@ -66,12 +65,28 @@
         if (!pid || latest[pid]) return;
         latest[pid] = row;
       });
-      planMap = latest;
+      const { data: opdRows, error: opdError } = await client
+        .from('OPDRecords')
+        .select('*')
+        .order('VisitDate', { ascending: false });
+      if (opdError) console.warn('Unable to load OPD Plans:', opdError);
+      const latestOpd = {};
+      (opdRows || []).forEach(row => {
+        const pid = String(row.PatientID || '').trim();
+        if (!pid || latestOpd[pid]) return;
+        latestOpd[pid] = row;
+      });
+      planMap = Object.fromEntries(Object.keys(latest).map(pid => [pid, { ...latest[pid], Plan: latest[pid].Plan ?? '' }]));
+      Object.keys(latestOpd).forEach(pid => {
+        if (planMap[pid]) return;
+        const row = latestOpd[pid];
+        planMap[pid] = { ...row, Plan: row.Plan || row.PlanOfTreatment || row.PlanOfTherapy || '' };
+      });
 
       if (Array.isArray(allPatients)) {
         allPatients.forEach(patient => {
           const pid = String(patient.PatientID || '').trim();
-          patient.LatestPlan = latest[pid]?.Plan ?? '';
+          patient.LatestPlan = planMap[pid]?.Plan ?? '';
           patient.LatestPlanVisitDate = latest[pid]?.VisitDate ?? null;
         });
       }
@@ -85,7 +100,21 @@
     if (!thead || !tbody || (typeof currentPatientTab !== 'undefined' && currentPatientTab !== 'Active')) return;
 
     const headers = Array.from(thead.querySelectorAll('th'));
-    if (!headers.length || headers.some(th => th.textContent.trim() === 'Plan')) return;
+    if (!headers.length) return;
+    const existingPlanIndex = headers.findIndex(th => th.textContent.trim() === 'Plan');
+    if (existingPlanIndex >= 0) {
+      Array.from(tbody.querySelectorAll('tr')).forEach(row => {
+        const cell = row.children[existingPlanIndex];
+        if (!cell) return;
+        const patient = findPatientForRow(row);
+        const pid = patient ? String(patient.PatientID || '').trim() : '';
+        const plan = patient?.LatestPlan ?? planMap[pid]?.Plan ?? '';
+        cell.innerHTML = plan
+          ? `<div class="whitespace-pre-line leading-relaxed" title="${escapeHtml(plan)}">${escapeHtml(plan)}</div>`
+          : '<span class="text-gray-300">-</span>';
+      });
+      return;
+    }
 
     const nextIndex = headers.findIndex(th => th.textContent.trim() === 'วันนัดถัดไป');
     const planTh = document.createElement('th');
