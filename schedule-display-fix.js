@@ -139,7 +139,7 @@
     document.getElementById('schedulePatientName').textContent = currentPatient.PatientName;
 
     const dueDateEl = document.getElementById('scheduleDueDate');
-    if (dueDateEl) dueDateEl.textContent = formatThaiDate(currentPatient.DueDate || new Date());
+    if (dueDateEl) dueDateEl.textContent = currentPatient.DueDate ? formatThaiDate(currentPatient.DueDate) : '-';
 
     try {
       const client = window.supabaseClient;
