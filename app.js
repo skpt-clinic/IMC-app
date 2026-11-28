@@ -2335,8 +2335,9 @@ function selectPatientForService(patientId, directToVisitNumber = null) {
     document.getElementById('service-patient-cid').textContent = patientLocal.NationalID || '-';
     document.getElementById('service-patient-phone').textContent = patientLocal.Phone || '-';
     
-    if (patientLocal.DayEnd) {
-        const dateStr = typeof patientLocal.DayEnd === 'string' ? patientLocal.DayEnd.split('T')[0] : patientLocal.DayEnd;
+    const dueDate = patientLocal.DueDate || patientLocal.DayEnd;
+    if (dueDate) {
+        const dateStr = typeof dueDate === 'string' ? dueDate.split('T')[0] : dueDate;
         document.getElementById('service-patient-dayend').textContent = formatThaiDate(dateStr);
     } else {
         document.getElementById('service-patient-dayend').textContent = '-';
@@ -3042,7 +3043,6 @@ function editOpdRecord(recordId) {
                 populateOpdForm(response.record);
                 window.visitEvidence?.load('OPD', response.record.RecordID);
                 initializeOpdCanvases(response.record); // โหลดรูปภาพและลายเซ็นที่เคยบันทึก
-                checkAndLoadTmse(response.record.PatientID, response.record.VisitCount);
                 Swal.close();
             } else {
                 showError(response);
@@ -4414,7 +4414,9 @@ function renderDailyScheduleList(dateString) {
                 const { schedule, patient } = item;
                 const displayAddress = patient.FullAddress || patient.ShortAddress || patient.Address || '-';
                 // ดึงวันที่ครบกำหนด (DueDate) มาแสดงผล
-                const dayEndDisplay = patient.DayEnd ? (typeof formatThaiDate === 'function' ? formatThaiDate(patient.DayEnd.split('T')[0]) : patient.DayEnd.split('T')[0]) : '-';
+                const patientDueDate = patient.DueDate || patient.DayEnd;
+                const dueDateValue = typeof patientDueDate === 'string' ? patientDueDate.split('T')[0] : patientDueDate;
+                const dayEndDisplay = dueDateValue ? (typeof formatThaiDate === 'function' ? formatThaiDate(dueDateValue) : dueDateValue) : '-';
 
                 html += `
                     <div class="schedule-item bg-white border border-slate-100 rounded-xl p-4 shadow-sm relative group hover:shadow-md transition-shadow"
