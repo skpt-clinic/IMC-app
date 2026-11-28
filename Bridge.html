@@ -26,10 +26,8 @@
     }
 
     function send(payload) {
-      const target = window.opener || window.parent;
-      if (target) {
-        target.postMessage(payload, '*');
-      }
+      const target = window.top || window.opener || window.parent;
+      if (target) target.postMessage(payload, '*');
     }
 
     window.addEventListener('message', (event) => {
