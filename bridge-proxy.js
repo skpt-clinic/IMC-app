@@ -5,7 +5,7 @@
   if (window.__imcGasBridgeProxyInstalled) return;
   window.__imcGasBridgeProxyInstalled = true;
 
-  const BRIDGE_URL = 'https://script.google.com/macros/s/AKfycbxXrm3QgmEbFiNrLousaEF5kLk40fec_oYcRNPHXacdYZFI35UeVLVS5SZ1BUmUBizY/exec?view=bridge';
+  const BRIDGE_URL = 'https://script.google.com/macros/s/AKfycbwX2sfrMQ8MHHsErc8oWMxPgxgqcMEWvItG2vuCohr0MFj4f-h572mpM2h9MKEGPrde/exec?view=bridge';
   let bridgeFrame = null;
   let ready = false;
   let seq = 0;
