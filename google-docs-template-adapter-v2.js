@@ -648,6 +648,10 @@
     return raw;
   }
 
+  function safeFilePart(value, fallback) {
+    return String(value || fallback || '').replace(/[\\/:*?"<>|]+/g, '-').replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+
   async function buildData(type, recordId) {
     const normType = String(type).toLowerCase();
     const cfg = TYPE_CONFIG[normType];
@@ -755,16 +759,19 @@
       const templateId = TEMPLATES[cfg.template];
       console.info('[IMC PRINT] Starting Google Doc PDF generation: template=', cfg.template, 'id=', templateId, 'recordId=', recordId);
 
-      const result = await callGAS(templateId, data, cfg.name);
+      const patientName = safeFilePart(data.PatientName || data.PatientNameFull, 'Unknown');
+      const clinicNumber = safeFilePart(data.ClinicNumber || data.ClinicNo || data.HN || data.PatientID, 'No-CN');
+      const fileName = `${cfg.name}-${patientName}-${clinicNumber}.pdf`;
+      const result = await callGAS(templateId, data, fileName);
       if (!result || result.status !== 'success') {
         throw new Error(result?.message || 'GAS ไม่สามารถสร้าง PDF ได้');
       }
 
       if (autoDownload && result.base64) {
-        downloadPdfBlob(result.base64, result.fileName || `${cfg.name}.pdf`);
+        downloadPdfBlob(result.base64, fileName);
       }
 
-      return result;
+      return { ...result, fileName };
     } catch (e) {
       console.error('[IMC PRINT Error]', type, recordId, e);
       throw e;
