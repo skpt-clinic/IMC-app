@@ -125,6 +125,10 @@
     d.ConsentDate = thaiDate(r?.ConsentDate);
     d.StartTime = time(r?.StartTime);
     d.EndTime = time(r?.EndTime);
+    const isCheckedFlag = v => v === true || v === 'true' || v === 'TRUE' || v === 1 || v === '1' || v === 'on';
+    const rawServiceType = String(r?.ServiceType || '').trim().toLowerCase();
+    d.ServiceType_Home = isCheckedFlag(r?.ServiceType_Home) || rawServiceType === 'home' || rawServiceType === 'house' || rawServiceType === 'home visit';
+    d.ServiceType_Clinic = isCheckedFlag(r?.ServiceType_Clinic) || rawServiceType === 'clinic' || rawServiceType === 'opd' || rawServiceType === 'outpatient';
     d['Caregiver Relationship'] = p?.CaregiverRelationship || '';
     d.TreatmentRightsDisplay = getTreatmentRightsDisplay(p);
     return d;
@@ -356,7 +360,7 @@
           });
         }
       }
-    } catch (_) {}
+    } catch (_) { }
 
     const t = asObject(d.TreatmentJSON);
     ['QualityMove', 'BedMobility', 'Balance', 'Gait', 'Other'].forEach(k => {
@@ -563,7 +567,7 @@
       if (normalizeTherapistName(currentName) === therapistName && String(currentLicense).trim()) {
         return String(currentLicense).trim();
       }
-    } catch (_) {}
+    } catch (_) { }
     return '';
   }
 
@@ -671,7 +675,7 @@
             const { data: pubData } = window.supabaseClient.storage.from(bucket).getPublicUrl(path);
             if (pubData?.publicUrl) resolvedUrl = pubData.publicUrl;
           }
-        } catch (_) {}
+        } catch (_) { }
       }
     }
 

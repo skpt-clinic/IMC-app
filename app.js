@@ -1502,13 +1502,19 @@ function splitDisplayValues(value) {
     return String(value).split(',').map(item => item.trim()).filter(Boolean);
 }
 
+function formatTimeInput(value) {
+    if (!value) return '';
+    const stringValue = String(value).trim();
+    const timeMatch = stringValue.match(/^(\d{1,2}):(\d{2})/);
+    if (timeMatch) return `${timeMatch[1].padStart(2, '0')}:${timeMatch[2]}`;
+    const parsed = new Date(value);
+    if (isNaN(parsed.getTime())) return '';
+    return `${String(parsed.getHours()).padStart(2, '0')}:${String(parsed.getMinutes()).padStart(2, '0')}`;
+}
+
 function formatTimeDisplay(value) {
     if (!value) return '-';
-    const stringValue = String(value);
-    if (/^\d{2}:\d{2}/.test(stringValue)) return stringValue.slice(0, 5);
-    const parsed = new Date(value);
-    if (isNaN(parsed.getTime())) return stringValue;
-    return `${String(parsed.getHours()).padStart(2, '0')}:${String(parsed.getMinutes()).padStart(2, '0')}`;
+    return formatTimeInput(value) || String(value);
 }
 
 function getPatientVisitGroups(records = currentPatientRecords) {
@@ -2800,6 +2806,10 @@ function handleConsentFormSubmit(onSuccessCallback) {
     const form = document.getElementById('consent-form');
     const data = Object.fromEntries(new FormData(form).entries());
     data.PatientID = currentPatient.PatientID;
+    const serviceType = getServiceTypeSelection(form);
+    data.ServiceType_Home = serviceType.home;
+    data.ServiceType_Clinic = serviceType.clinic;
+    data.ServiceType = serviceType.home ? 'Home' : (serviceType.clinic ? 'Clinic' : '');
     data.ConsenterSignatureBase64 = signaturePads.consenter.isEmpty() ? '' : signaturePads.consenter.toDataURL();
     data.WitnessSignatureBase64 = signaturePads.witness.isEmpty() ? '' : signaturePads.witness.toDataURL();
     google.script.run.withSuccessHandler(response => {
@@ -2945,6 +2955,10 @@ function handleBIAssessmentSubmit(onSuccessCallback) {
     const form = document.getElementById('bi-assessment-form');
     const data = Object.fromEntries(new FormData(form).entries());
     data.PatientID = currentPatient.PatientID;
+    const serviceType = getServiceTypeSelection(form);
+    data.ServiceType_Home = serviceType.home;
+    data.ServiceType_Clinic = serviceType.clinic;
+    data.ServiceType = serviceType.home ? 'Home' : (serviceType.clinic ? 'Clinic' : '');
     data.TotalScore = document.getElementById('biTotalScore').textContent;
     form.querySelectorAll('input[type="checkbox"]').forEach(cb => { data[cb.name] = cb.checked; });
     google.script.run.withSuccessHandler(response => {
@@ -3115,6 +3129,10 @@ function getOpdFormData() {
     const form = document.getElementById('opd-form');
     const data = Object.fromEntries(new FormData(form).entries());
     data.PatientID = currentPatient.PatientID;
+    const serviceType = getServiceTypeSelection(form);
+    data.ServiceType_Home = serviceType.home;
+    data.ServiceType_Clinic = serviceType.clinic;
+    data.ServiceType = serviceType.home ? 'Home' : (serviceType.clinic ? 'Clinic' : '');
 
     // Gather complex data
     data.Diagnosis = getCheckboxGroupData('opd-diagnosis-container', 'Diagnosis');
@@ -3635,14 +3653,11 @@ function populateOpdForm(record) {
         }
     }
 
+    applyServiceTypeSelection(form, record);
+
     // จัดการเวลาให้ถูกต้อง
-    const formatTime = (iso) => {
-        if (!iso) return '';
-        const d = new Date(iso);
-        return `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
-    };
-    form.querySelector('[name="StartTime"]').value = formatTime(record.StartTime);
-    form.querySelector('[name="EndTime"]').value = formatTime(record.EndTime);
+    form.querySelector('[name="StartTime"]').value = formatTimeInput(record.StartTime);
+    form.querySelector('[name="EndTime"]').value = formatTimeInput(record.EndTime);
 
     // 2. เติมข้อมูลใน Checkbox Groups
     populateCheckboxGroup('opd-diagnosis-container', 'Diagnosis', record.Diagnosis);
@@ -4080,9 +4095,13 @@ function createSoapFormHtml(isEdit = false) {
 function getSoapFormData() {
     const form = document.getElementById('soap-note-form');
     const data = Object.fromEntries(new FormData(form).entries());
+    const serviceType = getServiceTypeSelection(form);
     const soapData = {
         SOAPNoteID: data.SOAPNoteID,
         PatientID: currentPatient.PatientID,
+        ServiceType_Home: serviceType.home,
+        ServiceType_Clinic: serviceType.clinic,
+        ServiceType: serviceType.home ? 'Home' : (serviceType.clinic ? 'Clinic' : ''),
         VisitDate: data.VisitDate,
         VisitCount: data.VisitCount,
         StartTime: data.StartTime,
@@ -4349,14 +4368,11 @@ function populateSoapForm(record) {
         }
     }
 
+    applyServiceTypeSelection(form, record);
+
     // จัดการเวลาให้ถูกต้อง
-    const formatTime = (iso) => {
-        if (!iso) return '';
-        const d = new Date(iso);
-        return `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
-    };
-    form.querySelector('[name="StartTime"]').value = formatTime(record.StartTime);
-    form.querySelector('[name="EndTime"]').value = formatTime(record.EndTime);
+    form.querySelector('[name="StartTime"]').value = formatTimeInput(record.StartTime);
+    form.querySelector('[name="EndTime"]').value = formatTimeInput(record.EndTime);
 
     try {
         // 2. เติมข้อมูล Checkbox Groups
