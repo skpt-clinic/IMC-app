@@ -2208,34 +2208,41 @@ function populateDownloadModal(patientId, records) {
 /**
  * จัดการการดาวน์โหลดไฟล์ที่เลือก
  */
-function handleDownloadSelected() {
-    const selectedItems = document.querySelectorAll('#download-list-container .download-item:checked');
+let isDownloadBatchRunning = false;
+
+async function handleDownloadSelected() {
+    if (isDownloadBatchRunning) return;
+
+    const selectedItems = Array.from(document.querySelectorAll('#download-list-container .download-item:checked'));
     
     if (selectedItems.length === 0) {
         Swal.fire('กรุณาเลือกเอกสาร', 'คุณยังไม่ได้เลือกเอกสารที่ต้องการดาวน์โหลด', 'info');
         return;
     }
 
-    showLoading('กำลังเตรียมไฟล์ดาวน์โหลด...');
+    isDownloadBatchRunning = true;
+    const downloadButton = document.querySelector('#downloadModal .modal-footer .btn-primary');
+    if (downloadButton) downloadButton.disabled = true;
 
-    selectedItems.forEach((item, index) => {
-        const type = item.dataset.type;
-        const id = item.dataset.id;
-        
-        // ใช้ setTimeout เพื่อหน่วงเวลาการเรียกแต่ละไฟล์เล็กน้อย
-        // ป้องกันบราวเซอร์บล็อก pop-up หรือการดาวน์โหลดหลายไฟล์พร้อมกัน
-        setTimeout(() => {
-            printRecord(type, id);
-            
-            // ปิด Loading เมื่อดาวน์โหลดไฟล์สุดท้าย
-            if (index === selectedItems.length - 1) {
-                Swal.close();
-                downloadModal.hide();
-                showSuccessToast(`กำลังดาวน์โหลด ${selectedItems.length} ไฟล์...`);
-            }
-        }, index * 1000); // หน่วงเวลา 1 วินาทีต่อไฟล์
-    });
+    try {
+        showLoading('กำลังเตรียมไฟล์ดาวน์โหลด...');
+        for (let index = 0; index < selectedItems.length; index++) {
+            if (index > 0) await new Promise(resolve => setTimeout(resolve, 1000));
+            const item = selectedItems[index];
+            await printRecord(item.dataset.type, item.dataset.id);
+        }
+        Swal.close();
+        downloadModal.hide();
+        showSuccessToast(`กำลังดาวน์โหลด ${selectedItems.length} ไฟล์...`);
+    } catch (error) {
+        Swal.close();
+        showError(error);
+    } finally {
+        isDownloadBatchRunning = false;
+        if (downloadButton) downloadButton.disabled = false;
+    }
 }
+
 function switchPatientTab(tabName) {
     currentPatientTab = tabName;
 
@@ -2586,7 +2593,13 @@ function renderHistoryTable(records, title, newButtonHtml, columns, actionButton
     area.innerHTML = tableHtml;
 }
 
+const activePrintRequests = new Set();
+
 function printRecord(type, recordId) {
+    const requestKey = `${type}:${recordId}`;
+    if (activePrintRequests.has(requestKey)) return Promise.resolve({ status: 'ignored' });
+    activePrintRequests.add(requestKey);
+
     showLoading('กำลังเตรียมเอกสาร...');
     let printFunction;
     switch(type) {
@@ -2598,9 +2611,12 @@ function printRecord(type, recordId) {
         case 'TMSE': printFunction = 'generateTMSEPdf'; break;
         case 'MHQ': printFunction = 'generateMHQPdf'; break;
         case 'Dysphagia': printFunction = 'generateDysphagiaPdf'; break;
-        default: Swal.close(); return;
+        default:
+            activePrintRequests.delete(requestKey);
+            Swal.close();
+            return Promise.resolve({ status: 'error', message: 'ไม่รู้จักชนิดเอกสาร' });
     }
-    google.script.run
+    return google.script.run
         .withSuccessHandler(response => {
             Swal.close();
             if (response && response.status === 'success') {
@@ -2609,12 +2625,13 @@ function printRecord(type, recordId) {
                     downloadFile(response.base64, response.fileName);
                     showSuccessToast('ไฟล์ PDF พร้อมสำหรับดาวน์โหลด');
                 }
-            } else {
+            } else if (response?.status !== 'ignored') {
                 showError(response);
             }
         })
         .withFailureHandler(err => { Swal.close(); showError(err); })
-        [printFunction](recordId);
+        [printFunction](recordId)
+        .finally(() => activePrintRequests.delete(requestKey));
 }
 
 function confirmDelete(type, recordId) {
