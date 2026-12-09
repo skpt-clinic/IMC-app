@@ -772,6 +772,33 @@
     // Copy signature sources from the matching OPD visit when an assessment table has no signature columns.
     await resolveClinicalSignatures(d);
 
+    // Expose up to three visit-evidence photos as image placeholders for OPD/SOAP
+    // Google Docs templates. The GAS template renderer recognizes the Url suffix
+    // and inserts the image at {{VisitEvidence1Url}} ... {{VisitEvidence3Url}}.
+    const evidenceRows = ['opd', 'soap'].includes(normType)
+      ? await (async () => {
+          const { data, error } = await getClient()
+            .from('VisitEvidence')
+            .select('StoragePath,FileName,CapturedAt')
+            .eq('VisitType', normType.toUpperCase())
+            .eq('VisitRecordID', String(recordId))
+            .order('CapturedAt', { ascending: true })
+            .limit(3);
+          if (error) throw error;
+          return data || [];
+        })()
+      : [];
+    d.VisitEvidenceCount = String(evidenceRows.length);
+    for (let index = 0; index < 3; index++) {
+      const row = evidenceRows[index];
+      const slot = index + 1;
+      d[`VisitEvidence${slot}Url`] = row
+        ? await imageUrlForBridge(`visit-evidence/${row.StoragePath}`)
+        : '';
+      d[`VisitEvidence${slot}FileName`] = row?.FileName || '';
+      d[`VisitEvidence${slot}CapturedAt`] = row?.CapturedAt ? thaiDate(row.CapturedAt) : '';
+    }
+
     // Resolve stored references to short-lived URLs GAS can fetch.
     // Prefer the saved image/drawing payload over legacy URL aliases. URL fields
     // can point to the blank template chart while Base64 contains the visit drawing.
